@@ -1,0 +1,268 @@
+------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:\Users\SAM-Tech\Downloads\AEA2627.log
+  log type:  text
+ opened on:  14 Dec 2026, 01:35:35
+
+. 
+. use "AEA2627.dta", clear
+
+. 
+. keep pce gdp consumption GDP date
+
+. 
+. * dataset
+. 
+. browse
+
+. describe
+
+Contains data from AEA2627.dta
+ Observations:           139                  
+    Variables:             5                  13 Dec 2026 00:57
+------------------------------------------------------------------------------------------------------------------------
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+------------------------------------------------------------------------------------------------------------------------
+pce             double  %10.0g                
+gdp             double  %10.0g                
+consumption     float   %9.0g                 Real PCE, bn EUR
+GDP             float   %9.0g                 Real GDP, bn EUR
+date            int     %tq                   
+------------------------------------------------------------------------------------------------------------------------
+Sorted by: date
+     Note: Dataset has changed since last saved.
+
+. summarize
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+         pce |        139    362905.6    34916.29     294888   422512.9
+         gdp |        139    650406.2    82705.64   514471.3   774366.6
+ consumption |        139    .3629056    .0349163    .294888   .4225129
+         GDP |        139    .6504062    .0827056   .5144713   .7743666
+        date |        139         193    40.26992        124        262
+
+. list in 1/5
+
+     +------------------------------------------------------+
+     |       pce         gdp   consum~n        GDP     date |
+     |------------------------------------------------------|
+  1. | 300047.29   517761.68   .3000473   .5177616   1991q1 |
+  2. | 299777.76   515275.62   .2997777   .5152756   1991q2 |
+  3. | 294887.99   514471.29    .294888   .5144713   1991q3 |
+  4. | 299508.24   521856.38   .2995082   .5218564   1991q4 |
+  5. | 305707.09   529040.84   .3057071   .5290408   1992q1 |
+     +------------------------------------------------------+
+
+. 
+. * Data
+. 
+. tsset date, quarterly
+
+Time variable: date, 1991q1 to 2025q3
+        Delta: 1 quarter
+
+. 
+. * Generate quarter numbers from 1 to 4, starting with Q1 1991
+. * I do this so i can generate quarter numbers from 1 to 4, with n observations, +1 is for this to convert the numbers 
+> to seasonal numbers
+. 
+. gen quarter=mod(_n-1,4)+1
+
+. tab quarter
+
+    quarter |      Freq.     Percent        Cum.
+------------+-----------------------------------
+          1 |         35       25.18       25.18
+          2 |         35       25.18       50.36
+          3 |         35       25.18       75.54
+          4 |         34       24.46      100.00
+------------+-----------------------------------
+      Total |        139      100.00
+
+. 
+. *  OLS regression
+. 
+. reg consumption GDP i.quarter
+
+      Source |       SS           df       MS      Number of obs   =       139
+-------------+----------------------------------   F(4, 134)       =    949.39
+       Model |  .162508049         4  .040627012   Prob > F        =    0.0000
+    Residual |  .005734235       134  .000042793   R-squared       =    0.9659
+-------------+----------------------------------   Adj R-squared   =    0.9649
+       Total |  .168242283       138  .001219147   Root MSE        =    .00654
+
+------------------------------------------------------------------------------
+ consumption | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         GDP |   .4148451   .0067347    61.60   0.000     .4015251    .4281652
+             |
+     quarter |
+          2  |  -.0004047   .0015638    -0.26   0.796    -.0034975    .0026881
+          3  |   .0003447   .0015641     0.22   0.826    -.0027487    .0034382
+          4  |   .0002142   .0015753     0.14   0.892    -.0029015      .00333
+             |
+       _cons |   .0930504   .0045038    20.66   0.000     .0841427    .1019582
+------------------------------------------------------------------------------
+
+. 
+. predict residual_a, resid
+
+. label variable residual_a "Residuals"
+
+. 
+. *  dummies
+. 
+. test 2.quarter 3.quarter 4.quarter
+
+ ( 1)  2.quarter = 0
+ ( 2)  3.quarter = 0
+ ( 3)  4.quarter = 0
+
+       F(  3,   134) =    0.09
+            Prob > F =    0.9667
+
+. 
+. *  Graphical analysis of heteroskedasticity
+. 
+. gen residual_a_sq=residual_a^2
+
+. label variable residual_a_sq "Squared Residuals"
+
+. 
+. twoway (scatter residual_a_sq GDP), title("Squared Residuals vs. Real GDP") xtitle("Real GDP") ytitle("Squared Residua
+> ls")
+
+. 
+. graph export "Figure1.png", replace
+file Figure1.png saved as PNG format
+
+. 
+. *  White's test for heteroskedasticity
+. 
+. estat imtest, white
+
+White's test
+H0: Homoskedasticity
+Ha: Unrestricted heteroskedasticity
+
+    chi2(8) =  10.04
+Prob > chi2 = 0.2625
+
+Cameron & Trivedi's decomposition of IM-test
+
+--------------------------------------------------
+              Source |       chi2     df         p
+---------------------+----------------------------
+  Heteroskedasticity |      10.04      8    0.2625
+            Skewness |       8.57      4    0.0729
+            Kurtosis |       2.23      1    0.1353
+---------------------+----------------------------
+               Total |      20.83     13    0.0763
+--------------------------------------------------
+
+. 
+. *  OLS regression with robust standard errors
+. 
+. reg consumption GDP i.quarter, robust
+
+Linear regression                               Number of obs     =        139
+                                                F(4, 134)         =     976.24
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.9659
+                                                Root MSE          =     .00654
+
+------------------------------------------------------------------------------
+             |               Robust
+ consumption | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         GDP |   .4148451   .0069805    59.43   0.000     .4010389    .4286514
+             |
+     quarter |
+          2  |  -.0004047   .0017833    -0.23   0.821    -.0039317    .0031223
+          3  |   .0003447   .0015179     0.23   0.821    -.0026573    .0033468
+          4  |   .0002142   .0015626     0.14   0.891    -.0028764    .0033048
+             |
+       _cons |   .0930504   .0043872    21.21   0.000     .0843734    .1017275
+------------------------------------------------------------------------------
+
+. 
+. 
+. 
+. *  Graphical analysis of autocorrelation
+. 
+. reg consumption GDP i.quarter
+
+      Source |       SS           df       MS      Number of obs   =       139
+-------------+----------------------------------   F(4, 134)       =    949.39
+       Model |  .162508049         4  .040627012   Prob > F        =    0.0000
+    Residual |  .005734235       134  .000042793   R-squared       =    0.9659
+-------------+----------------------------------   Adj R-squared   =    0.9649
+       Total |  .168242283       138  .001219147   Root MSE        =    .00654
+
+------------------------------------------------------------------------------
+ consumption | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         GDP |   .4148451   .0067347    61.60   0.000     .4015251    .4281652
+             |
+     quarter |
+          2  |  -.0004047   .0015638    -0.26   0.796    -.0034975    .0026881
+          3  |   .0003447   .0015641     0.22   0.826    -.0027487    .0034382
+          4  |   .0002142   .0015753     0.14   0.892    -.0029015      .00333
+             |
+       _cons |   .0930504   .0045038    20.66   0.000     .0841427    .1019582
+------------------------------------------------------------------------------
+
+. 
+. predict residual2a, resid
+
+. label variable residual2a "Residuals"
+
+. 
+. twoway (scatter residual2a L1.residual2a), title("Residuals vs. Lagged Residuals") xtitle("Residuals (t-1)") ytitle("R
+> esiduals (t)")
+
+. 
+. graph export "Figure2.png", replace
+file Figure2.png saved as PNG format
+
+. 
+. *  Breusch-Godfrey test for autocorrelation
+. 
+. estat bgodfrey, lags(4) nomiss0
+
+Breusch–Godfrey LM test for autocorrelation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       4     |         92.444               4                   0.0000
+---------------------------------------------------------------------------
+                        H0: no serial correlation
+
+. 
+. *  Newey–West
+. newey consumption GDP i.quarter, lag(4)
+
+Regression with Newey–West standard errors      Number of obs     =        139
+Maximum lag = 4                                 F(  4,       134) =     337.27
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ consumption | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         GDP |   .4148451   .0130693    31.74   0.000     .3889964    .4406938
+             |
+     quarter |
+          2  |  -.0004047   .0007984    -0.51   0.613    -.0019838    .0011744
+          3  |   .0003447   .0009695     0.36   0.723    -.0015727    .0022622
+          4  |   .0002142   .0008392     0.26   0.799    -.0014456     .001874
+             |
+       _cons |   .0930504   .0081636    11.40   0.000     .0769042    .1091967
+------------------------------------------------------------------------------
+
+. 
+. * Finish the session
+. 
+. cap log close
